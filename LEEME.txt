@@ -1,0 +1,22 @@
+BITACORA DE ANIMO - version instalable
+
+Contenido
+  index.html              la aplicacion completa
+  manifest.webmanifest    nombre, colores e iconos para instalarla
+  sw.js                   guarda la app en el telefono para abrirla sin conexion
+  icons/                  iconos (192, 512 y maskable)
+  vendor/jspdf.umd.min.js generador de PDF (jsPDF 2.5.1, licencia MIT)
+
+Como publicarla
+  1. Subi TODA la carpeta (manteniendo la estructura) a un hosting estatico con HTTPS:
+     GitHub Pages, Netlify o Cloudflare Pages. Abrir index.html desde el celular como archivo no instala la app.
+  2. Abri el enlace en el celular. Android/Chrome: menu de tres puntos > Instalar aplicacion.
+     iPhone/Safari: Compartir > Agregar a inicio.
+  3. Instalala ANTES de cargar datos: en iPhone la app instalada no comparte datos con Safari.
+
+Importante
+  - Los datos quedan solo en el telefono (localStorage). Usar "Descargar copia de mis datos" para respaldos.
+  - Si cambias archivos, subi el numero de VERSION en sw.js (por ejemplo bitacora-v2).
+  - Telefonos de ayuda: son de Argentina. Cambialos en index.html si se usa en otro pais.
+  - Los avisos automaticos son umbrales de ejemplo; que los revise un profesional.
+  - No diagnostica ni reemplaza la consulta con el psiquiatra.

@@ -167,7 +167,7 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
       <fieldset>
         <legend>Ánimo</legend>
         <div class="moods" id="moods"></div>
-        <p class="small" id="moodHelp" hidden style="margin-top:10px">Si te sentís muy mal, en la pestaña Ayuda hay líneas que atienden las 24 horas.</p>
+        <p class="small" id="moodHelp" hidden style="margin-top:10px">Si te sentís muy mal, en la pestaña Ayuda tenés tus contactos y una línea de prevención.</p>
       </fieldset>
       <hr class="divider">
       <fieldset>
@@ -275,7 +275,9 @@ const moodTxt = v => (MOODS.find(m => m.v === v) || {}).t || '-';
 
 /* ---------- estado ---------- */
 const defaultProfile = () => ({nombre:'', meds:[], controles:[],
-  contactos:{confianza:{nombre:'', tel:''}, profesional:{nombre:'', tel:''}}, senales:'', ayuda:''});
+  contactos:{profesional:{nombre:'', tel:''}, confianza:{nombre:'', tel:''}, confianza2:{nombre:'', tel:''}}, senales:'', ayuda:''});
+const normProfile = p => { const d = defaultProfile(), c = (p && p.contactos) || {}; const o = {...d, ...p};
+  o.contactos = {profesional:{...d.contactos.profesional, ...c.profesional}, confianza:{...d.contactos.confianza, ...c.confianza}, confianza2:{...d.contactos.confianza2, ...c.confianza2}}; return o; };
 const S = {entries:{}, profile:defaultProfile(), mode:'cargando', ready:false, demoOn:true, range:30, date:today(), db:null, uid:null};
 
 /* ---------- almacenamiento: cuenta privada (db) o este navegador ---------- */
@@ -299,11 +301,11 @@ const Store = {
     try {
       if (S.mode === 'cuenta') {
         const p = await this.profRef().get();
-        if (p.exists) S.profile = {...defaultProfile(), ...JSON.parse(JSON.stringify(p.data()))};
+        if (p.exists) S.profile = normProfile(JSON.parse(JSON.stringify(p.data())));
         const q = await this.entRef().limit(1000).get();
         q.docs.forEach(d => { S.entries[d.id] = JSON.parse(JSON.stringify(d.data())); });
       } else {
-        S.profile = {...defaultProfile(), ...(LS.get('bitacora.v1.profile') || {})};
+        S.profile = normProfile(LS.get('bitacora.v1.profile') || {});
         S.entries = LS.get('bitacora.v1.entries') || {};
       }
     } catch (e) { S.mode = 'error'; }
@@ -452,14 +454,14 @@ function renderEvo() {
       <div class="stat"><div class="k">Energía / irritabilidad</div><div class="v">${fmtNum(st.energia)} / ${fmtNum(st.irrit)}</div><div class="s">promedio de 0 a 10</div></div>
       <div class="stat"><div class="k">Registros</div><div class="v">${st.n} de ${n}</div><div class="s">${st.altos} días altos, ${st.bajos} bajos</div></div></div>`;
     if (ins.length) h += `<div class="note"><strong>Para comentar con tu profesional</strong><ul>${ins.map(i => `<li>${esc(i.texto)}</li>`).join('')}</ul>
-      <p class="small" style="margin-top:10px">Es un aviso orientativo, no un diagnóstico.${S.profile.senales ? ' Revisá tus señales de alerta en la pestaña Ayuda.' : ''}${ins.some(i => i.tipo === 'bajo') ? ' Si te sentís en riesgo, en Ayuda hay líneas 24 h.' : ''}</p></div>`;
+      <p class="small" style="margin-top:10px">Es un aviso orientativo, no un diagnóstico.${S.profile.senales ? ' Revisá tus señales de alerta en la pestaña Ayuda.' : ''}${ins.some(i => i.tipo === 'bajo') ? ' Si te sentís en riesgo, en Ayuda están tus contactos y la línea de prevención.' : ''}</p></div>`;
     h += chartsHTML(list, n);
     h += `<div class="card stack"><h2>Informe para tu psiquiatra</h2>
       <p class="small">PDF de A4 con resumen, gráficos y la tabla día por día de los últimos ${n} días.</p>
       <div class="field"><label for="nombre">Tu nombre (aparece en el informe)</label><input type="text" id="nombre" maxlength="80" value="${esc(S.profile.nombre)}"></div>
       <button class="btn" id="pdfBtn" type="button">Descargar informe PDF</button>
       <button class="btn sec" id="jsonBtn" type="button">Descargar copia de mis datos</button>
-      <p class="status" id="evoStatus" role="status" aria-live="polite"></p></div>`;
+      <p class="status" id="evoStatus" role="status" aria-live="polite"></p><div id="evoActions" class="stack"></div></div>`;
     h += `<h2 style="margin-top:4px">Registro día por día</h2><div class="tablewrap"><table><thead><tr><th>Día</th><th>Ánimo</th><th>Sueño</th><th>Energía</th><th>Irrit.</th><th>Tomas</th><th>Nota</th></tr></thead><tbody>${
       list.slice().reverse().map(e => `<tr><td>${esc(fmtShort(e.fecha))}</td><td>${esc(moodTxt(e.animo))}</td><td>${e.horas != null ? esc(fmtNum(e.horas)) + ' h' : '-'}</td><td>${e.energia ?? '-'}</td><td>${e.irritabilidad ?? '-'}</td><td>${e.tomasTotal ? e.tomas + '/' + e.tomasTotal : '-'}</td><td class="nota">${esc(e.nota)}</td></tr>`).join('')}</tbody></table></div>`;
   }
@@ -473,17 +475,30 @@ function renderEvo() {
   const jb = $('#jsonBtn', root); if (jb) jb.onclick = exportJson;
 }
 function evoMsg(t, err) { const el = $('#evoStatus'); if (el) { el.textContent = t; el.className = 'status' + (err ? ' err' : ''); } }
-function browserDownload(filename, payload) {
-  const type = filename.endsWith('.pdf') ? 'application/pdf' : 'application/json';
-  const url = URL.createObjectURL(new Blob([payload], {type}));
-  const a = document.createElement('a'); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
+let lastFile = null;
+function showActions() {
+  const box = $('#evoActions'); if (!box || !lastFile) return;
+  const f = lastFile;
+  box.innerHTML = (f.canShare ? '<button class="btn sec" id="shareBtn" type="button">Compartir o guardar en…</button>' : '') +
+    `<a class="btn sec" id="openBtn" href="${esc(f.url)}" target="_blank" rel="noopener">Abrir el archivo</a>`;
+  const sb = $('#shareBtn', box);
+  if (sb) sb.onclick = async () => { try { await navigator.share({files:[f.file], title:f.filename}); } catch (e) { if (!e || e.name !== 'AbortError') evoMsg('No se pudo abrir el menú de compartir.', true); } };
 }
 async function saveFile(filename, payload) {
   let dl = null; try { dl = window.claude && window.claude.use ? await window.claude.use('downloads') : null; } catch (e) {}
   if (!dl) {
-    try { browserDownload(filename, payload); evoMsg('Archivo descargado. Buscalo en las descargas de tu celular.'); }
-    catch (e) { evoMsg('No se pudo descargar el archivo.', true); }
+    const type = filename.endsWith('.pdf') ? 'application/pdf' : 'application/json';
+    const blob = new Blob([payload], {type});
+    let file = null; try { file = new File([blob], filename, {type}); } catch (e) {}
+    if (lastFile) { try { URL.revokeObjectURL(lastFile.url); } catch (e) {} }
+    const url = URL.createObjectURL(blob);
+    let canShare = false; try { canShare = !!(file && navigator.share && navigator.canShare && navigator.canShare({files:[file]})); } catch (e) {}
+    lastFile = {filename, url, file, canShare};
+    try {
+      const a = document.createElement('a'); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+      evoMsg('Se pidió la descarga de ' + filename + '. Debería quedar en la carpeta Descargas. Si no la ves, usá uno de estos botones:');
+    } catch (e) { evoMsg('No se pudo iniciar la descarga. Probá con uno de estos botones:', true); }
+    showActions();
     return;
   }
   try { await dl.save({filename, data:payload}); evoMsg('Archivo guardado.'); }
@@ -700,36 +715,45 @@ function callCard(o) {
   return `<div class="call${o.urgent ? ' urgent' : ''}"><h2>${esc(o.t)}</h2><div class="num">${esc(o.num)}</div><p class="small" style="margin-top:6px">${esc(o.d)}</p>
     <div class="btns"><a class="btn sm" href="tel:${esc(o.tel)}">Llamar</a><button class="btn sec sm" type="button" data-copy="${esc(o.num)}">Copiar número</button></div></div>`;
 }
+const CONTACTS = [{key:'profesional', t:'Psiquiatra'}, {key:'confianza', t:'Persona de confianza 1'}, {key:'confianza2', t:'Persona de confianza 2'}];
+function contactDisp(c) {
+  const v = S.profile.contactos[c.key];
+  if (!v.tel) return `<p class="small">Todavía no cargaste este contacto. Completá los datos de abajo.</p>`;
+  return `<div class="num">${esc(v.tel)}</div>${v.nombre ? `<p class="small" style="margin-top:6px">${esc(v.nombre)}</p>` : ''}
+    <div class="btns"><a class="btn sm" href="tel:${esc(v.tel.replace(/[^\d+]/g, ''))}">Llamar</a><button class="btn sec sm" type="button" data-copy="${esc(v.tel)}">Copiar número</button></div>`;
+}
+function contactCard(c) {
+  const v = S.profile.contactos[c.key];
+  return `<div class="call" data-contact="${c.key}"><h2>${esc(c.t)}</h2><div class="cdisp">${contactDisp(c)}</div>
+    <div class="row2" style="margin-top:12px"><div class="field"><label for="n_${c.key}">Nombre</label><input type="text" id="n_${c.key}" maxlength="60" value="${esc(v.nombre)}"></div>
+      <div class="field"><label for="t_${c.key}">Teléfono</label><input type="tel" inputmode="tel" id="t_${c.key}" maxlength="30" value="${esc(v.tel)}"></div></div></div>`;
+}
 function renderHelp() {
-  const P = S.profile, C = P.contactos;
-  const pers = [['Persona de confianza', C.confianza], ['Mi profesional', C.profesional]].filter(x => x[1].tel).map(x => callCard({t:x[0] + (x[1].nombre ? ': ' + x[1].nombre : ''), num:x[1].tel, tel:x[1].tel.replace(/[^\d+]/g, ''), d:'Contacto que cargaste en Mi plan.'})).join('');
+  const P = S.profile;
   $('#helpView').innerHTML = `
-  ${callCard({urgent:true, t:'Emergencias (ambulancia o policía)', num:'911', tel:'911', d:'Todo el país.'})}
-  ${callCard({t:'Línea de salud mental', num:'0800 999 0091', tel:'08009990091', d:'Atiende las 24 horas, todos los días. Gratuita, confidencial y de todo el país.'})}
+  ${CONTACTS.map(contactCard).join('')}
+  <p class="status" id="planStatus" role="status" aria-live="polite">Los contactos se guardan solos.</p>
   ${callCard({t:'Prevención del suicidio (Centro de Asistencia al Suicida)', num:'135', tel:'135', d:'Gratuita desde Capital Federal y Gran Buenos Aires. Desde el resto del país: 0800 345 1435 o 011 5275-1135. Atienden voluntarios; si está ocupada, volvé a llamar.'})}
-  ${pers}
-  <p class="small">Si el botón Llamar no responde en tu dispositivo, marcá el número a mano. Fuentes: <a href="https://www.argentina.gob.ar/node/492429" target="_blank" rel="noopener">Argentina.gob.ar, línea de salud mental</a> y <a href="https://www.argentina.gob.ar/tema/emergencias" target="_blank" rel="noopener">números de emergencia</a>.</p>
+  <p class="small">Si el botón Llamar no responde en tu dispositivo, marcá el número a mano. Si estás en peligro ahora, llamá al 911. Fuente de la línea de prevención: <a href="https://findahelpline.com/es-419/organizations/cas-centro-de-asistencia-al-suicida-buenos-aires" target="_blank" rel="noopener">Find a Helpline</a>.</p>
   <div class="card stack"><h2>Mi plan</h2>
     <p class="small">Completalo cuando te sientas estable, idealmente con tu profesional. Se guarda solo.</p>
-    <div class="row2"><div class="field"><label for="pcN">Persona de confianza</label><input type="text" id="pcN" maxlength="60" value="${esc(C.confianza.nombre)}"></div>
-      <div class="field"><label for="pcT">Teléfono</label><input type="tel" id="pcT" maxlength="30" value="${esc(C.confianza.tel)}"></div></div>
-    <div class="row2"><div class="field"><label for="ppN">Mi profesional</label><input type="text" id="ppN" maxlength="60" value="${esc(C.profesional.nombre)}"></div>
-      <div class="field"><label for="ppT">Teléfono</label><input type="tel" id="ppT" maxlength="30" value="${esc(C.profesional.tel)}"></div></div>
     <div class="field"><label for="sen">Mis señales de alerta (una por línea)</label><textarea id="sen" maxlength="600" placeholder="Ej.: duermo menos de 5 horas sin sentir cansancio">${esc(P.senales)}</textarea>
       <p class="small">Las tempranas más comunes: cambios en el sueño, la energía, el habla, el apetito y los intereses, pensamientos acelerados o gastos impulsivos. Anotá las tuyas, según episodios anteriores.</p></div>
     <div class="field"><label for="ayu">Qué me ayuda (pasos acordados con mi profesional)</label><textarea id="ayu" maxlength="600">${esc(P.ayuda)}</textarea></div>
-    <p class="status" id="planStatus" role="status" aria-live="polite"></p></div>
+  </div>
   ${isInstalled() ? '' : `<div class="card stack"><h2>Instalar en el celular</h2>
     <p class="small">Se abre desde un ícono, a pantalla completa y sin conexión. Instalala antes de cargar datos: en iPhone, la app instalada no comparte los datos con Safari.</p>
     ${installEv ? '<button class="btn" id="installBtn" type="button">Instalar app</button>' : '<p class="small">En Chrome (Android): menú de tres puntos y Instalar aplicación. En iPhone (Safari): botón Compartir y Agregar a inicio.</p>'}</div>`}
   <div class="card stack"><h2>Mis datos</h2><p class="small">${esc(modeNote())}</p>
     <button class="btn danger" id="wipeBtn" type="button">Borrar todos mis datos</button><p class="status" id="wipeStatus" role="status" aria-live="polite"></p></div>`;
   const root = $('#helpView');
-  $$('[data-copy]', root).forEach(b => b.onclick = async () => { let ok = false; try { await navigator.clipboard.writeText(b.dataset.copy); ok = true; } catch (e) {}
+  root.onclick = async ev => { const b = ev.target.closest('[data-copy]'); if (!b) return; let ok = false; try { await navigator.clipboard.writeText(b.dataset.copy); ok = true; } catch (e) {}
     const t = b.textContent; b.textContent = ok ? 'Copiado' : 'Seleccioná el número'; setTimeout(() => b.textContent = t, 2000);
-    if (!ok) { const n = b.closest('.call').querySelector('.num'); const r = document.createRange(); r.selectNodeContents(n); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); } });
-  const bind = (id, fn) => $('#' + id, root).addEventListener('input', ev => { fn(ev.target.value); saveProfileSoon(); const el = $('#planStatus'); if (el) el.textContent = 'Guardando…'; setTimeout(() => { if (el) el.textContent = 'Guardado.'; }, 900); });
-  bind('pcN', v => C.confianza.nombre = v); bind('pcT', v => C.confianza.tel = v); bind('ppN', v => C.profesional.nombre = v); bind('ppT', v => C.profesional.tel = v);
+    if (!ok) { const n = b.closest('.call').querySelector('.num'); const r = document.createRange(); r.selectNodeContents(n); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); } };
+  const touched = () => { saveProfileSoon(); const el = $('#planStatus'); if (el) el.textContent = 'Guardando…'; setTimeout(() => { const e2 = $('#planStatus'); if (e2) e2.textContent = 'Guardado.'; }, 900); };
+  CONTACTS.forEach(c => { const card = $(`[data-contact="${c.key}"]`, root);
+    [['n', 'nombre'], ['t', 'tel']].forEach(([p, f]) => $(`#${p}_${c.key}`, root).addEventListener('input', ev => { P.contactos[c.key][f] = ev.target.value; $('.cdisp', card).innerHTML = contactDisp(c); touched(); })); });
+  const bind = (id, fn) => $('#' + id, root).addEventListener('input', ev => { fn(ev.target.value); touched(); });
   bind('sen', v => P.senales = v); bind('ayu', v => P.ayuda = v);
   const ib = $('#installBtn', root); if (ib) ib.onclick = async () => { try { installEv.prompt(); await installEv.userChoice; } catch (e) {} installEv = null; renderHelp(); };
   const w = $('#wipeBtn', root); w.onclick = async () => {

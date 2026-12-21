@@ -1,7 +1,7 @@
 /* Service worker de Bitácora de ánimo.
    Guarda la app en el teléfono para que abra sin conexión.
    Si cambiás archivos de la app, subí el número de VERSION para que se actualice. */
-const VERSION = 'bitacora-v3';
+const VERSION = 'bitacora-v4';
 const CORE = [
   './', './index.html', './manifest.webmanifest', './vendor/jspdf.umd.min.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/icon.svg'

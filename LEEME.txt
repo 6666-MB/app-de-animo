@@ -16,7 +16,7 @@ Como publicarla
 
 Importante
   - Los datos quedan solo en el telefono (localStorage). Usar "Descargar copia de mis datos" para respaldos.
-  - Si cambias archivos, subi el numero de VERSION en sw.js (por ejemplo bitacora-v4).
+  - Si cambias archivos, subi el numero de VERSION en sw.js (por ejemplo bitacora-v5).
   - Pestana Ayuda: Psiquiatra y dos Personas de confianza se cargan dentro de la app. La linea 135 es de Argentina; cambiala en index.html si se usa en otro pais.
   - Los avisos automaticos son umbrales de ejemplo; que los revise un profesional.
   - No diagnostica ni reemplaza la consulta con el psiquiatra.

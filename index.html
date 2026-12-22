@@ -155,7 +155,7 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
 
 <!-- ============ HOY ============ -->
 <main class="view" id="v-hoy" data-view="hoy">
-  <h1>¿Cómo estás?</h1>
+  <h1 id="saludo">¿Cómo estás?</h1>
   <p class="sub"><span id="hoyFecha"></span></p>
   <form id="f" class="stack" autocomplete="off">
     <div class="card stack">
@@ -167,7 +167,7 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
       <fieldset>
         <legend>Ánimo</legend>
         <div class="moods" id="moods"></div>
-        <p class="small" id="moodHelp" hidden style="margin-top:10px">Si te sentís muy mal, en la pestaña Ayuda tenés tus contactos y una línea de prevención.</p>
+        <p class="small" id="moodHelp" hidden style="margin-top:10px">Si te sentís muy mal, en la pestaña Ayuda tenés tus contactos.</p>
       </fieldset>
       <hr class="divider">
       <fieldset>
@@ -198,9 +198,12 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
         <summary>Rutina del día (opcional)</summary>
         <div class="inner">
           <p class="small">Horarios regulares ayudan a estabilizar el ánimo. Anotá a qué hora hiciste cada cosa.</p>
-          <div class="field"><label for="r_contacto">Primer contacto con otra persona</label><input type="time" id="r_contacto"></div>
-          <div class="field"><label for="r_actividad">Empecé mis actividades</label><input type="time" id="r_actividad"></div>
-          <div class="field"><label for="r_cena">Cena</label><input type="time" id="r_cena"></div>
+          <div class="field"><label for="r_contacto">Primer contacto con otra persona</label><input type="time" id="r_contacto">
+            <input type="text" id="r_contacto_n" maxlength="120" autocomplete="off" placeholder="¿Con quién fue? (opcional)" aria-label="Con quién fue el primer contacto"></div>
+          <div class="field"><label for="r_actividad">Empecé mis actividades</label><input type="time" id="r_actividad">
+            <input type="text" id="r_actividad_n" maxlength="120" autocomplete="off" placeholder="¿Qué actividad? (opcional)" aria-label="Qué actividad empezaste"></div>
+          <div class="field"><label for="r_cena">Cena</label><input type="time" id="r_cena">
+            <input type="text" id="r_cena_n" maxlength="120" autocomplete="off" placeholder="¿Qué cenaste o con quién? (opcional)" aria-label="Qué cenaste o con quién"></div>
         </div>
       </details>
       <div class="field">
@@ -274,11 +277,15 @@ const MOODS = [{v:-2,t:'Muy bajo'},{v:-1,t:'Bajo'},{v:0,t:'Estable'},{v:1,t:'Alt
 const moodTxt = v => (MOODS.find(m => m.v === v) || {}).t || '-';
 
 /* ---------- estado ---------- */
+const NOMBRE_INICIAL = 'Sandra';   /* nombre que se muestra en el saludo; se cambia en Evolución > Tu nombre */
 const defaultProfile = () => ({nombre:'', meds:[], controles:[],
   contactos:{profesional:{nombre:'', tel:''}, confianza:{nombre:'', tel:''}, confianza2:{nombre:'', tel:''}}, senales:'', ayuda:''});
 const normProfile = p => { const d = defaultProfile(), c = (p && p.contactos) || {}; const o = {...d, ...p};
-  o.contactos = {profesional:{...d.contactos.profesional, ...c.profesional}, confianza:{...d.contactos.confianza, ...c.confianza}, confianza2:{...d.contactos.confianza2, ...c.confianza2}}; return o; };
-const S = {entries:{}, profile:defaultProfile(), mode:'cargando', ready:false, demoOn:true, range:30, date:today(), db:null, uid:null};
+  o.contactos = {profesional:{...d.contactos.profesional, ...c.profesional}, confianza:{...d.contactos.confianza, ...c.confianza}, confianza2:{...d.contactos.confianza2, ...c.confianza2}};
+  if (!o.v) { if (!String(o.nombre || '').trim()) o.nombre = NOMBRE_INICIAL; o.v = 2; }   /* perfiles viejos o nuevos: ponen el nombre inicial una sola vez */
+  return o; };
+const setSaludo = () => { const n = String(S.profile.nombre || '').trim(); $('#saludo').textContent = n ? `¿Cómo estás, ${n}?` : '¿Cómo estás?'; };
+const S = {entries:{}, profile:normProfile({}), mode:'cargando', ready:false, demoOn:true, range:30, date:today(), db:null, uid:null};
 
 /* ---------- almacenamiento: cuenta privada (db) o este navegador ---------- */
 const LS = {
@@ -327,7 +334,7 @@ const Store = {
   },
   async wipe() {
     const keys = Object.keys(S.entries);
-    S.entries = {}; S.profile = defaultProfile();
+    S.entries = {}; S.profile = normProfile({});
     if (S.mode === 'cuenta') { for (const k of keys) await this.entRef().doc(k).delete(); await this.profRef().delete(); }
     else { LS.set('bitacora.v1.entries', {}); LS.set('bitacora.v1.profile', S.profile); }
   }
@@ -454,11 +461,11 @@ function renderEvo() {
       <div class="stat"><div class="k">Energía / irritabilidad</div><div class="v">${fmtNum(st.energia)} / ${fmtNum(st.irrit)}</div><div class="s">promedio de 0 a 10</div></div>
       <div class="stat"><div class="k">Registros</div><div class="v">${st.n} de ${n}</div><div class="s">${st.altos} días altos, ${st.bajos} bajos</div></div></div>`;
     if (ins.length) h += `<div class="note"><strong>Para comentar con tu profesional</strong><ul>${ins.map(i => `<li>${esc(i.texto)}</li>`).join('')}</ul>
-      <p class="small" style="margin-top:10px">Es un aviso orientativo, no un diagnóstico.${S.profile.senales ? ' Revisá tus señales de alerta en la pestaña Ayuda.' : ''}${ins.some(i => i.tipo === 'bajo') ? ' Si te sentís en riesgo, en Ayuda están tus contactos y la línea de prevención.' : ''}</p></div>`;
+      <p class="small" style="margin-top:10px">Es un aviso orientativo, no un diagnóstico.${S.profile.senales ? ' Revisá tus señales de alerta en la pestaña Ayuda.' : ''}${ins.some(i => i.tipo === 'bajo') ? ' Si te sentís en riesgo, en Ayuda están tus contactos.' : ''}</p></div>`;
     h += chartsHTML(list, n);
     h += `<div class="card stack"><h2>Informe para tu psiquiatra</h2>
       <p class="small">PDF de A4 con resumen, gráficos y la tabla día por día de los últimos ${n} días.</p>
-      <div class="field"><label for="nombre">Tu nombre (aparece en el informe)</label><input type="text" id="nombre" maxlength="80" value="${esc(S.profile.nombre)}"></div>
+      <div class="field"><label for="nombre">Tu nombre (aparece en el saludo y en el informe)</label><input type="text" id="nombre" maxlength="80" value="${esc(S.profile.nombre)}"></div>
       <button class="btn" id="pdfBtn" type="button">Descargar informe PDF</button>
       <button class="btn sec" id="jsonBtn" type="button">Descargar copia de mis datos</button>
       <p class="status" id="evoStatus" role="status" aria-live="polite"></p><div id="evoActions" class="stack"></div></div>`;
@@ -470,7 +477,7 @@ function renderEvo() {
   $$('input[name=range]', root).forEach(r => r.addEventListener('change', () => { S.range = +r.value; renderEvo(); }));
   const hd = $('#hideDemo', root); if (hd) hd.onclick = () => { S.demoOn = false; renderEvo(); };
   const sd = $('#showDemo', root); if (sd) sd.onclick = () => { S.demoOn = true; renderEvo(); };
-  const nm = $('#nombre', root); if (nm) nm.addEventListener('input', () => { S.profile.nombre = nm.value; saveProfileSoon(); });
+  const nm = $('#nombre', root); if (nm) nm.addEventListener('input', () => { S.profile.nombre = nm.value; setSaludo(); saveProfileSoon(); });
   const pb = $('#pdfBtn', root); if (pb) pb.onclick = exportPdf;
   const jb = $('#jsonBtn', root); if (jb) jb.onclick = exportJson;
 }
@@ -605,6 +612,32 @@ function buildPdf(JsPDF, d) {
   });
   doc.setDrawColor(...LINE); doc.line(M, y, M + CW, y);
 
+  // rutina del día: solo aparece si la persona anotó horarios o notas
+  const rut = d.list.filter(e => { const r = e.rutina || {}; return r.contacto || r.actividad || r.cena || r.contactoNota || r.actividadNota || r.cenaNota; });
+  if (rut.length) {
+    y += 3; h2('Rutina del día');
+    para('Horarios que la persona anotó (primer contacto con otra persona, inicio de actividades y cena), con sus notas. Solo se listan los días con datos.', 8.5, MUTED, 4);
+    y += 1.5;
+    const rcols = [['Día', 22], ['Primer contacto', 52], ['Empezó actividades', 52], ['Cena', 52]];
+    const rhead = () => { ensure(10); doc.setFillColor(...ACC); doc.rect(M, y, CW, 6.2, 'F'); let x = M; rcols.forEach(c => { text(c[0], x + 1.5, y + 4.2, 7.5, true, [255, 255, 255]); x += c[1]; }); y += 6.2; };
+    rhead();
+    rut.forEach((e, k) => {
+      const r = e.rutina || {};
+      const join = (h, n) => [h, n].filter(Boolean).join(h && n ? ' - ' : '') || '-';
+      const cells = [join(r.contacto, r.contactoNota), join(r.actividad, r.actividadNota), join(r.cena, r.cenaNota)];
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5);
+      const cl = cells.map((c, i) => doc.splitTextToSize(clean(c), rcols[i + 1][1] - 3));
+      const rh = Math.max(5.6, Math.max(...cl.map(a => a.length)) * 3.3 + 2.4);
+      if (y + rh > PH - M - 6) { doc.addPage(); y = M; rhead(); }
+      if (k % 2) { doc.setFillColor(243, 246, 248); doc.rect(M, y, CW, rh, 'F'); }
+      text(fd(e.fecha), M + 1.5, y + 3.9, 7.5, false, INK);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...INK);
+      let x = M + rcols[0][1]; cl.forEach((ls, i) => { ls.forEach((l, j) => doc.text(l, x + 1.5, y + 3.9 + j * 3.3)); x += rcols[i + 1][1]; });
+      y += rh;
+    });
+    doc.setDrawColor(...LINE); doc.line(M, y, M + CW, y);
+  }
+
   const pages = doc.getNumberOfPages();
   for (let p = 1; p <= pages; p++) {
     doc.setPage(p); text('Registro autoadministrado. No es un diagnóstico ni reemplaza la consulta profesional.', M, PH - 8, 7, false, MUTED);
@@ -616,7 +649,7 @@ function buildPdf(JsPDF, d) {
 /* ---------- vista HOY ---------- */
 const form = {};
 function initForm() {
-  ['fecha', 'bed', 'wake', 'energia', 'irrit', 'nota', 'r_contacto', 'r_actividad', 'r_cena'].forEach(id => form[id] = $('#' + id));
+  ['fecha', 'bed', 'wake', 'energia', 'irrit', 'nota', 'r_contacto', 'r_actividad', 'r_cena', 'r_contacto_n', 'r_actividad_n', 'r_cena_n'].forEach(id => form[id] = $('#' + id));
   $('#moods').innerHTML = MOODS.map(m => `<label><input type="radio" name="animo" value="${m.v}"><span><b>${m.v > 0 ? '+' + m.v : m.v}</b>${m.t}</span></label>`).join('');
   form.fecha.max = today();
   form.fecha.addEventListener('change', () => { if (form.fecha.value) { S.date = form.fecha.value > today() ? today() : form.fecha.value; loadForm(); } });
@@ -646,6 +679,7 @@ function loadForm() {
   form.irrit.value = e && e.irritabilidad != null ? e.irritabilidad : 3; $('#irritOut').textContent = form.irrit.value;
   form.nota.value = e ? e.nota || '' : '';
   const r = (e && e.rutina) || {}; form.r_contacto.value = r.contacto || ''; form.r_actividad.value = r.actividad || ''; form.r_cena.value = r.cena || '';
+  form.r_contacto_n.value = r.contactoNota || ''; form.r_actividad_n.value = r.actividadNota || ''; form.r_cena_n.value = r.cenaNota || '';
   renderMedChecks(new Set(e && e.meds ? Object.keys(e.meds) : []));
   $('#delBtn').hidden = !e; updSleep();
 }
@@ -656,7 +690,8 @@ async function onSave(ev) {
   const meds = {}; $$('#medChecks input[data-med]').forEach(c => { if (c.checked) meds[c.dataset.med] = true; });
   const e = {fecha:S.date, animo:+sel.value, dormir:form.bed.value, despertar:form.wake.value, horas:hoursBetween(form.bed.value, form.wake.value),
     energia:+form.energia.value, irritabilidad:+form.irrit.value, nota:form.nota.value.trim(), meds, tomas:Object.keys(meds).length, tomasTotal:S.profile.meds.length,
-    rutina:{contacto:form.r_contacto.value, actividad:form.r_actividad.value, cena:form.r_cena.value}, ts:Date.now()};
+    rutina:{contacto:form.r_contacto.value, actividad:form.r_actividad.value, cena:form.r_cena.value,
+      contactoNota:form.r_contacto_n.value.trim(), actividadNota:form.r_actividad_n.value.trim(), cenaNota:form.r_cena_n.value.trim()}, ts:Date.now()};
   if (e.horas == null) delete e.horas;
   $('#saveBtn').disabled = true;
   try { await Store.saveEntry(e); flash(S.mode === 'cuenta' ? 'Guardado en tu cuenta.' : 'Guardado en este navegador.'); loadForm(); }
@@ -688,11 +723,7 @@ function renderMed() {
     <form id="ctlForm" class="stack"><div class="field"><label for="cLabel">Qué control</label><input type="text" id="cLabel" maxlength="80" required></div>
       <div class="sug">${sugg.map(s => `<button type="button" data-sug="${esc(s)}">${esc(s)}</button>`).join('')}</div>
       <div class="field"><label for="cFecha">Fecha</label><input type="date" id="cFecha"></div>
-      <button class="btn sec" type="submit">Agregar control</button></form></div>
-  <details class="card"><summary>Si tomás litio: qué se suele controlar</summary><div class="inner">
-    <p>Las guías del NHS indican que, con el tratamiento estable, se controlan el nivel de litio en sangre, la función renal, el calcio y la tiroides cada 3 a 6 meses. Tu médico define el esquema que te corresponde. La muestra se toma antes de la siguiente dosis, unas 12 horas después de la última.</p>
-    <p><strong>Consultá de urgencia</strong> si aparecen diarrea, vómitos, debilidad muscular, temblor grueso, torpeza al caminar, dificultad para hablar o mucha somnolencia. No cambies ni suspendas ningún medicamento sin hablar con tu psiquiatra.</p>
-    <p class="small">Fuente: <a href="https://www.sps.nhs.uk/monitorings/lithium-monitoring/" target="_blank" rel="noopener">NHS Specialist Pharmacy Service, monitoreo de litio</a>.</p></div></details>`;
+      <button class="btn sec" type="submit">Agregar control</button></form></div>`;
   const root = $('#medView');
   $('#medForm', root).addEventListener('submit', async ev => { ev.preventDefault(); const nombre = $('#mNombre').value.trim(); if (!nombre) return;
     P.meds.push({id:uid(), nombre, indic:$('#mIndic').value.trim()}); await persistProfile(); renderMed(); renderMedChecks(currentChecks()); });
@@ -711,10 +742,6 @@ const isInstalled = () => matchMedia('(display-mode: standalone)').matches || na
 const refreshHelp = () => { if (location.hash === '#ayuda' && !$('#helpView').contains(document.activeElement)) renderHelp(); };
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; refreshHelp(); });
 window.addEventListener('appinstalled', () => { installEv = null; refreshHelp(); });
-function callCard(o) {
-  return `<div class="call${o.urgent ? ' urgent' : ''}"><h2>${esc(o.t)}</h2><div class="num">${esc(o.num)}</div><p class="small" style="margin-top:6px">${esc(o.d)}</p>
-    <div class="btns"><a class="btn sm" href="tel:${esc(o.tel)}">Llamar</a><button class="btn sec sm" type="button" data-copy="${esc(o.num)}">Copiar número</button></div></div>`;
-}
 const CONTACTS = [{key:'profesional', t:'Psiquiatra'}, {key:'confianza', t:'Persona de confianza 1'}, {key:'confianza2', t:'Persona de confianza 2'}];
 function contactCard(c) {
   const v = S.profile.contactos[c.key], has = !!v.tel;
@@ -738,8 +765,7 @@ function renderHelp() {
   $('#helpView').innerHTML = `
   <div class="stack" id="contacts">${CONTACTS.map(contactCard).join('')}</div>
   <p class="status" id="planStatus" role="status" aria-live="polite">Tocá Editar para cambiar el nombre o el número, o para eliminar un contacto.</p>
-  ${callCard({t:'Prevención del suicidio (Centro de Asistencia al Suicida)', num:'135', tel:'135', d:'Gratuita desde Capital Federal y Gran Buenos Aires. Desde el resto del país: 0800 345 1435 o 011 5275-1135. Atienden voluntarios; si está ocupada, volvé a llamar.'})}
-  <p class="small">Si el botón Llamar no responde en tu dispositivo, marcá el número a mano. Si estás en peligro ahora, llamá al 911. Fuente de la línea de prevención: <a href="https://findahelpline.com/es-419/organizations/cas-centro-de-asistencia-al-suicida-buenos-aires" target="_blank" rel="noopener">Find a Helpline</a>.</p>
+  <p class="small">Si el botón Llamar no responde en tu dispositivo, marcá el número a mano. Si estás en peligro ahora, llamá al 911.</p>
   <div class="card stack"><h2>Mi plan</h2>
     <p class="small">Completalo cuando te sientas estable, idealmente con tu profesional. Se guarda solo.</p>
     <div class="field"><label for="sen">Mis señales de alerta (una por línea)</label><textarea id="sen" maxlength="600" placeholder="Ej.: duermo menos de 5 horas sin sentir cansancio">${esc(P.senales)}</textarea>
@@ -783,7 +809,7 @@ function renderHelp() {
   const ib = $('#installBtn', root); if (ib) ib.onclick = async () => { try { installEv.prompt(); await installEv.userChoice; } catch (e) {} installEv = null; renderHelp(); };
   const w = $('#wipeBtn', root); w.onclick = async () => {
     if (!w.dataset.sure) { w.dataset.sure = '1'; w.textContent = 'Tocá otra vez para borrar todo'; setTimeout(() => { delete w.dataset.sure; w.textContent = 'Borrar todos mis datos'; }, 4000); return; }
-    try { await Store.wipe(); S.demoOn = true; $('#wipeStatus').textContent = 'Se borraron todos tus datos.'; loadForm(); } catch (e) { $('#wipeStatus').textContent = 'No se pudo borrar.'; }
+    try { await Store.wipe(); S.demoOn = true; $('#wipeStatus').textContent = 'Se borraron todos tus datos.'; loadForm(); setSaludo(); } catch (e) { $('#wipeStatus').textContent = 'No se pudo borrar.'; }
     delete w.dataset.sure; w.textContent = 'Borrar todos mis datos'; };
 }
 
@@ -799,9 +825,9 @@ function show(scroll = true) {
 window.addEventListener('hashchange', () => show(true));
 
 /* ---------- arranque ---------- */
-initForm(); loadForm(); show(false); S.dirty = false;
+initForm(); loadForm(); setSaludo(); show(false); S.dirty = false;
 Store.init().then(() => {
-  $('#saveBtn').disabled = false;
+  $('#saveBtn').disabled = false; setSaludo();
   if (S.mode === 'error') flash('No se pudieron cargar tus datos guardados.', true);
   if (!S.dirty) loadForm(); else renderMedChecks(currentChecks());
   show(false);
